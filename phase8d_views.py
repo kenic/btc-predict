@@ -1,5 +1,5 @@
 """Read-only Phase 8d UI. Public responses never expose requests or raw provider output."""
-import json,time
+import json,time,os
 from pathlib import Path
 from datetime import datetime,timezone,timedelta
 from html import escape
@@ -40,7 +40,10 @@ def report(db,quotes_db,symbol='BTC-USD'):
     except Exception:health.append(dict(worker='8pre2',observed=0,status='unavailable'))
     now=time.time()
     for h in health:h['stale']=now-h['observed']>(180 if h['worker']=='technical' else 30)
-    return dict(status='ok',as_of=now,symbol=symbol,records=[r for r in records if r['symbol']==symbol][-100:][::-1],
+    from phase8d_news.views import report as news_report
+    try:news_comparison=news_report(os.environ.get("PHASE8D_NEWS_DB","/opt/btc-phase8d-news/data/news.sqlite3"),records,symbol)
+    except Exception:news_comparison={"status":"unavailable","records":[],"comparison":{}}
+    return dict(news_comparison=news_comparison,status='ok',as_of=now,symbol=symbol,records=[r for r in records if r['symbol']==symbol][-100:][::-1],
        metrics=evaluation.aggregate(records),health=health,validation_events=sum(r['kind']=='validation' for r in records),
        live_events=sum(r['kind']=='live' for r in records),fee_bps_per_side=policy['fee_bps_per_side'],slippage_bps_per_side=policy['slippage_bps_per_side'])
 
@@ -59,6 +62,9 @@ def render(d):
     for e,v in m.items():rows.append([NAMES[e],v['paper_event_count'],f"${v['paper_event_net_return_sum']*1000:.2f}",v['paper_portfolio_count'],f"${v['paper_portfolio_net_return_sum']*1000:.2f}",v['paper_portfolio_unavailable']])
     body+=card('ペーパートレード：回答後の価格から共通の4時間後まで',styled_table(['エンジン','イベント別取引数','イベント別損益合計','重複保有なし取引数','重複保有なし損益','価格不足'],rows))
     body+=f'<p>1取引1,000 USD固定・複利なし。実測スプレッドに加え、片道手数料 {d.get("fee_bps_per_side",5)} bps、片道スリッページ {d.get("slippage_bps_per_side",5)} bpsを仮定。売りは仮想ショートで借入費用は未算入。価格取得に15秒以上かかった取引は価格不足として除外します。</p>'
+    if d.get('news_comparison'):
+        from phase8d_news.views import render as news_render
+        body+=news_render(d['news_comparison'],stamp)
     for r in d['records'][:30]:
         label='接続確認・成績対象外' if r['kind']=='validation' else '新着イベント'
         content=f'<p>{label} · {escape(r["status"])} · 新着{r["trigger_count"]}件 · 入力{len(r["news"])}件'+(f' · {escape(r["error"])}' if r['error'] else '')+'</p>'

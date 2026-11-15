@@ -182,7 +182,9 @@ def health(path, as_of=None):
     result = []
     with connect(path, True) as c:
         for feed in c.execute('SELECT * FROM feeds WHERE first_configured_at<=? ORDER BY id', (now,)):
-            runs = c.execute('SELECT * FROM runs WHERE feed_id=? AND started_at<=? ORDER BY started_at,id',
+            runs = c.execute('''SELECT id,started_at,available_at,status,source_json,interval_seconds,
+                entries,rejected,duplicates,http_status,error FROM runs
+                WHERE feed_id=? AND started_at<=? ORDER BY started_at,id''',
                              (feed['id'], now)).fetchall()
             completed = [r for r in runs if r['available_at'] is not None and r['available_at'] <= now]
             successful = [r for r in completed if r['status'] in ('ok', 'not_modified')]

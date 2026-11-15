@@ -18,7 +18,9 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectHome=true
 ProtectSystem=strict
-ReadWritePaths=/opt/btc-phase8d/data
+# SQLite WAL readers may need to create/update transient -shm/-wal files.
+# Application connections to the source archives remain mode=ro + query_only.
+ReadWritePaths=/opt/btc-phase8d/data /opt/btc-phase8pre2/data
 
 [Install]
 WantedBy=multi-user.target

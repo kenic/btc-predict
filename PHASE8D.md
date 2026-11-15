@@ -105,3 +105,68 @@ version, saves an original backup and records before/after hashes. This change i
 collector-only: do not replace the frozen `news/` copy inside an active 8d runtime.
 Source model-input policies and Retry-After remain unchanged. Verify a successful
 scheduled run with `interval_seconds=60`, not merely an active timer.
+
+## 2026-11-14 production SQLite access repair
+
+Ten live events failed during input preparation before any model dispatch.
+Reproducing `events.prepare` in the prediction service's mount namespace isolated
+`sqlite3.OperationalError: unable to open database file` at the quote SELECT.
+The same read succeeded outside the service. The quote archive uses WAL and its
+transient sidecars can disappear between collector connections; a reader may
+need to create/update those sidecars even with `mode=ro` and `query_only`.
+
+With explicit operator approval, both Phase 8d systemd units now allow
+`/opt/btc-phase8pre2/data` in `ReadWritePaths`. Application archive connections
+remain read-only. Previous unit files were preserved as `.before-wal-fix`,
+`systemd-analyze verify` passed, and only prediction/evaluation were restarted.
+Input preparation and provider preflight then passed inside the production
+service mount namespace without making model calls. Failed historical events
+remain unavailable and are never replayed. Fresh live-event verification is
+required separately; successful validation events alone are insufficient.
+
+Post-deployment evaluation-service checks also found fresh BTC/XRP quotes.
+`PRAGMA query_only` remained 1 and a zero-row DELETE probe was rejected with
+`attempt to write a readonly database`; no quote rows were modified.
+
+Fresh live verification succeeded on 2026-11-14 at 21:58 JST (receipt).
+Event `9891ef597e75e4d0da1c68735400d1704eec8eb7d1e0e2d766f67635fdf46d0f`
+was triggered by CoinDesk article 156/version 243 for BTC-USD, not a validation
+or replay. All four provider calls returned `ok`, with matching input/news IDs,
+and the event reached `complete` by 21:59 JST. Forecast p_up: GPT .43,
+Claude .48, Jev .45, Kairos .5926665855647394. Its four-hour outcome is due
+2026-11-15 01:58 JST; forecast completion does not establish forecast accuracy.
+
+The same live event was automatically evaluated successfully on 2026-11-15
+01:58 JST: evaluation.status=ok, exit quote observed at target +1.311 seconds.
+BTC midpoint moved from 66976.975 to 65330.635 USD. GPT and Jev DOWN calls
+were correct; Claude abstained; Kairos UP was incorrect. Cost-inclusive paper
+net returns were +2.0831576%, +2.0937988%, and -2.4762748% for GPT, Jev,
+and Kairos respectively. Evaluation heartbeat remained healthy. No manual
+evaluation invocation or historical replay was used. This verifies the full
+live prediction/evaluation path, not statistical forecasting performance.
+
+## 2026-11-15 news-query latency repair
+
+Following the first successful event, later events were created 35–58 seconds
+past receipt and then exceeded the unchanged 60-second dispatch-start deadline.
+A read-only profile measured snapshot=160.493s, health=135.071s. Health selected
+all historical run columns, including RSS bodies; article last-seen lookups
+also lacked a suitable index (about 214k observations / 14k runs).
+
+`deploy/maintenance/phase8d_news_indexes.sql` adds query indexes, including a
+covering index for health fields. `news/store.py` now selects only fields health
+uses. Indexes alone measured 84.512s; projected reads plus the covering index
+measured 0.155s. A fixed-cutoff live-archive comparison showed exact Python
+object equality of old/new snapshots. The 32 news tests passed. No news
+selection, model, probability threshold, cutoff, deadline, or scoring changed.
+
+Production news backup: `/opt/btc-news/news.before-index-fix-20261115.db`.
+The audited apply script preserves the prior source, source manifest, event DB,
+and equivalence evidence under `/opt/btc-phase8d/maintenance-20261115-query-fix`.
+It checks the prior frozen contract and the exact three-line equivalent SQL
+change, then records old/new hashes in `maintenance_log` before restart. Existing
+forecast/history records and policy stay intact. Only the Phase 8d private copy
+of news/store.py changes; collectors and other experiments keep their code.
+Failed historical events are not replayed. Sustained verification requires at
+least two separate fresh news receipt times with four successful provider calls
+and successful automatic four-hour evaluations after this repair.
