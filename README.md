@@ -1,5 +1,17 @@
 # BTC Predictor — 暗号資産の予測比較実験
 
+## English summary
+
+BTC Predictor is a series of cryptocurrency forecasting experiments comparing AI models and statistical methods using technical indicators, market activity and news. It evaluates price direction, volatility and rules for selecting a prediction method or abstaining, with recorded forecasts checked against subsequent market prices.
+
+The current focus, **Phase 8d**, uses newly received news and technical indicators to forecast BTC-USD and XRP-USD direction four hours after news receipt. It compares **GPT-6 Astra, Claude Fable, Jev and Kairos General**, with an additional **Kairos News** arm that groups seven return-range probabilities into up, flat and down and abstains when flat is largest or the leading groups tie. This additional arm uses the same Kairos model with a different question format, not a dedicated news model.
+
+Direction accuracy and paper-trading performance are reported separately. Phase 8d simulates a fixed **USD 1,000 per trade**, without compounding, using entry prices after each model responds and a shared four-hour exit, including spread, fees and slippage. **No real orders or fund transfers are made.** Inputs are restricted to information available at prediction time; late or failed forecasts remain recorded rather than being replayed. Results from experiments with different inputs, periods or trading rules are kept separate.
+
+Explore the [live experiment](https://btc.kenic.jp/) and [Phase 8d dashboard](https://btc.kenic.jp/phase8d/). Detailed design and operational notes are linked below.
+
+## 日本語概要
+
 テクニカル指標・売買情報・ニュースから暗号資産の値動きを予測し、保存した予測を実際の価格と照合する実験です。方向予測、ボラティリティ予測、予測方法の使い分けを段階的に検証しています。
 
 **実際の注文や資金移動は行いません。** ペーパートレードの成績は、予測の的中率と分けて集計します。過去の実験とは入力・対象期間・売買条件が異なるため、成績をそのまま混ぜて比較しません。
